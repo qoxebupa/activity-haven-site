@@ -136,7 +136,7 @@ button:focus-visible,.blk:focus-visible{outline:3px solid var(--gold);outline-of
       <li>Reads the Hub every time the page opens, and again every 5 minutes. No copying needed.</li>
       <li>Rows with anything in Status (Past, Ended) are left out. Dated events that have passed are left out too.</li>
       <li>"RM 9/3" means normal room / no-elevator room. The Elevator switch picks which one is shown (* on the block).</li>
-      <li>Room 5 can be split: write <code>5 inner</code> or <code>5 outer</code> in the Room cell. Inner and outer don't clash with each other; plain <code>5</code> means the whole room.</li>
+      <li>Room 5 has two parts: write <code>5B</code> (Room 5 Big) or <code>5S</code> (Room 5 Small) in the Room cell. "5 big" / "5 small" also work. Plain <code>5</code> means the whole room, so it shows in both columns and clashes with anything in either part.</li>
       <li>Adding <code>shared</code> to the Room cell (e.g. <code>5 shared</code>) means it may share with another "shared" booking, so it's shown but not flagged as a clash.</li>
       <li>Times with no end (e.g. "1:00") are assumed to run 2 hours (faint stripes). Times without am/pm: 8–11 morning, 12 noon, 1–7 afternoon.</li>
     </ul></div>
@@ -148,14 +148,14 @@ button:focus-visible,.blk:focus-visible{outline:3px solid var(--gold);outline-of
 const SHEET_ID="1tvGtCqroniAThEteWph0f4Bg1f_aiV0JqQU3M4ZTcOk";
 const URL_=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&headers=1`;
 const ALLDAYS=[["Mon","Monday"],["Tue","Tuesday"],["Wed","Wednesday"],["Thu","Thursday"],["Fri","Friday"],["Sat","Saturday"],["Sun","Sunday"]];
-const ROOMS=["1","2","3","4","5","6","7","8","9","10","BB","BG"];
-const SPLIT_ROOM="5";
+const ROOMS=["1","2","3","4","5B","5S","6","7","8","9","10","BB","BG"];
+const ROOM5=["5B","5S"]; /* plain "5" = whole room = both parts */
 const START=8*60+30, END=21*60;
 const TYPE={I:"Instructional",D:"Drop-in",S:"Special event",O:"Type missing"};
 const MONTHS=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
 const SAMPLE=[
- {day:"Tuesday",program:"Chair Yoga (sample)",time:"10:15-11:15am",room:"5 inner",type:"Instructional",status:""},
- {day:"Tuesday",program:"Social Time (sample)",time:"10:30",room:"5 outer",type:"Drop-in",status:""},
+ {day:"Tuesday",program:"Chair Yoga (sample)",time:"10:15-11:15am",room:"5B",type:"Instructional",status:""},
+ {day:"Tuesday",program:"Social Time (sample)",time:"10:30",room:"5S",type:"Drop-in",status:""},
  {day:"Tuesday",program:"Cribbage (sample)",time:"10:00-12:00",room:"RM 9/3",type:"Drop-in",status:""},
  {day:"Wednesday",program:"Table Tennis (sample)",time:"9:00-12:00",room:"10",type:"Drop-in",status:""}
 ];
@@ -211,18 +211,19 @@ function parseDay(d){
 function parseRoom(raw,name){
   const low=raw.toLowerCase();
   const shared=/\bshared?\b/.test(low);
-  const zone=/\binner\b|\binside\b/.test(low)?"inner":/\bouter\b|\boutside\b/.test(low)?"outer":"whole";
-  if(/basement/.test(low))return{rooms:[/billiard|pool/i.test(name)?"BB":"BG"],shared,zone:"whole"};
-  const rest=low.replace(/\b(rm|room|rooms|shared?|inner|outer|inside|outside|area)\b\.?/g," ").trim();
-  if(!/^[\d\s\/&,]+$/.test(rest)||!/\d/.test(rest))return null;
-  const nums=rest.split(/[\/&,]/).map(x=>x.trim()).filter(Boolean);
-  if(nums.some(n=>!ROOMS.includes(n)))return{unknown:true};
-  return{rooms:nums,shared,zone,oddSlash:/\//.test(rest)&&nums.length===1};
+  if(/basement/.test(low))return{rooms:[/billiard|pool/i.test(name)?"BB":"BG"],shared};
+  if(/\b5\b/.test(low)&&/\b(inner|outer|inside|outside)\b/.test(low))return{unknown:true}; /* old wording: use 5B or 5S */
+  const norm=low.replace(/\b5\s*(?:b|big|large)\b/g,"5b").replace(/\b5\s*(?:s|small)\b/g,"5s");
+  const rest=norm.replace(/\b(rm|room|rooms|shared?|area)\b\.?/g," ").trim();
+  if(!/^[\dbs\s\/&,]+$/.test(rest)||!/\d/.test(rest))return null;
+  const nums=rest.split(/[\/&,]/).map(x=>x.trim().toUpperCase()).filter(Boolean);
+  if(nums.some(n=>n!=="5"&&!ROOMS.includes(n)))return{unknown:true};
+  return{rooms:nums,shared,oddSlash:/\//.test(rest)&&nums.length===1};
 }
 const typeCode=t=>{t=t.toLowerCase();return t.startsWith("instr")?"I":t.startsWith("drop")?"D":t.startsWith("special")?"S":"O";};
 const shortName=n=>n.replace(/\s*\(.*?\)\s*/g," ").replace(/\s+with\s+.*$/i,"").trim()||n;
 const fmt=m=>{let h=Math.floor(m/60),mm=m%60,ap=h>=12?"pm":"am";h=h%12||12;return h+(mm?":"+String(mm).padStart(2,"0"):"")+ap;};
-const roomName=r=>r==="BB"?"Basement – Billiards":r==="BG"?"Basement – Other games":"Room "+r;
+const roomName=r=>r==="BB"?"Basement – Billiards":r==="BG"?"Basement – Other games":r==="5B"?"Room 5 Big":r==="5S"?"Room 5 Small":"Room "+r;
 
 /* ---------- state ---------- */
 let ROWS=[],ITEMS=[],OFF=[],CHECK=[],DAYS=ALLDAYS.slice(0,5);
@@ -248,14 +249,13 @@ function build(){
     if(!t){CHECK.push({...base,why:`time "${p.time}" not readable`});return;}
     let rooms=r.rooms;const pair=rooms.length>1;
     if(pair)rooms=[ELEV==="out"?rooms[rooms.length-1]:rooms[0]];
-    rooms.forEach(rm=>ITEMS.push({...base,r:rm,pair,shared:r.shared,zone:rm===SPLIT_ROOM?r.zone:"whole",...t}));
+    rooms.forEach(rm=>{const both=rm==="5";(both?ROOM5:[rm]).forEach(c=>ITEMS.push({...base,r:c,pair,both,shared:r.shared,...t}));});
   });
   const extra=ALLDAYS.slice(5).filter(([k])=>ITEMS.some(x=>x.day===k));
   DAYS=ALLDAYS.slice(0,5).concat(extra);
 }
 function canShare(a,b){
   if(a.shared&&b.shared)return true;
-  if(a.zone!=="whole"&&b.zone!=="whole"&&a.zone!==b.zone)return true;
   return false;
 }
 function clashesFor(day){
@@ -264,6 +264,7 @@ function clashesFor(day){
     const list=ITEMS.filter(x=>x.day===day&&x.r===r&&!x.allday);
     for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
       const a=list[i],b=list[j];
+      if(r==="5S"&&a.both&&b.both)continue; /* two whole-room-5 bookings: already reported under 5 Big */
       if(a.s<b.e&&b.s<a.e){
         if(canShare(a,b)){if(a.shared&&b.shared)out.push({r,a,b,kind:"s",s:Math.max(a.s,b.s),e:Math.min(a.e,b.e)});}
         else out.push({r,a,b,kind:"c",s:Math.max(a.s,b.s),e:Math.min(a.e,b.e)});
@@ -316,28 +317,26 @@ function render(){
     cl.sort((a,b)=>"cts".indexOf(a.kind)-"cts".indexOf(b.kind)||a.s-b.s).map(c=>`<li><span class="tag ${c.kind}">${label[c.kind]}</span> <b>${roomName(c.r)}</b>: ${esc(c.a.full)} (${esc(c.a.time)}) &amp; ${esc(c.b.full)} (${esc(c.b.time)})</li>`).join("")+"</ul>";}
 
   const g=document.getElementById("grid");
-  const hasSplit=ITEMS.some(x=>x.day===DAY&&x.r===SPLIT_ROOM&&x.zone!=="whole");
-  g.style.setProperty("--cols",ROOMS.length+(hasSplit?1:0));
-  g.style.setProperty("--colspec",ROOMS.map(r=>r===SPLIT_ROOM&&hasSplit?"minmax(168px,2fr)":"minmax(84px,1fr)").join(" "));
+  g.style.setProperty("--cols",ROOMS.length);
+  g.style.setProperty("--colspec",ROOMS.map(()=>"minmax(84px,1fr)").join(" "));
   g.style.setProperty("--slots",(END-START)/15);
   g.innerHTML="";
   const corner=document.createElement("div");corner.className="hd corner";corner.innerHTML="<small>Time</small>";g.appendChild(corner);
   ROOMS.forEach(r=>{const d=document.createElement("div");d.className="hd";
-    d.innerHTML=r==="BB"?"Billiards<small>Basement</small>":r==="BG"?"Games<small>Basement</small>":r+"<small>Room</small>"+(r===SPLIT_ROOM&&hasSplit?'<div class="halves"><span>Inner</span><span>Outer</span></div>':"");
+    d.innerHTML=r==="BB"?"Billiards<small>Basement</small>":r==="BG"?"Games<small>Basement</small>":r==="5B"?"5 Big<small>Room</small>":r==="5S"?"5 Small<small>Room</small>":r+"<small>Room</small>";
     g.appendChild(d);});
   const tc=document.createElement("div");tc.className="times";
   for(let m=START;m<END;m+=30){const d=document.createElement("div");if(m%60===0)d.className="hr";d.textContent=m===START?"":fmt(m);tc.appendChild(d);}
   g.appendChild(tc);
 
   ROOMS.forEach(r=>{
-    const col=document.createElement("div");col.className="col"+(r===SPLIT_ROOM&&hasSplit?" split":"");
+    const col=document.createElement("div");col.className="col";
     const list=ITEMS.filter(x=>x.day===DAY&&x.r===r);
     list.filter(x=>x.allday).forEach(x=>{const a=document.createElement("div");a.className="allday";a.textContent=x.short+" · all day";col.appendChild(a);});
     const timed=list.filter(x=>!x.allday).sort((a,b)=>a.s-b.s);
-    const zones=[["whole",0,100],["inner",0,50],["outer",50,50]];
-    zones.forEach(([z,off,span])=>{
-      const zl=timed.filter(x=>x.zone===z);if(!zl.length)return;
-      const n=layout(zl),w=span/n;
+    [timed].forEach(zl=>{
+      if(!zl.length)return;const off=0;
+      const n=layout(zl),w=100/n;
       zl.forEach(x=>{
         const left=`calc(${off+x.lane*w}% + 2px)`,width=`calc(${w}% - 4px)`;
         if(BUF)[[x.s-BUF,x.s],[x.e,x.e+BUF]].forEach(([s,e])=>{if(e<=START||s>=END)return;
@@ -346,16 +345,14 @@ function render(){
         const b=document.createElement("button");b.type="button";
         b.className="blk "+x.type+(x.noend?" noend":"")+(x.shared?" shared":"")+(SEL===x.id?" sel":"");
         Object.assign(b.style,{top:y(x.s),height:h(x.s,x.e),left,width});
-        b.innerHTML=`<span>${esc(x.short)}${x.pair?" *":""}</span>`+((x.e-x.s)>=60?`<span class="tm">${fmt(x.s)}–${fmt(x.e)}</span>`:"");
+        b.innerHTML=`<span>${esc(x.short)}${x.pair?" *":""}${x.both?" (all 5)":""}</span>`+((x.e-x.s)>=60?`<span class="tm">${fmt(x.s)}–${fmt(x.e)}</span>`:"");
         b.title=`${x.full} · ${x.time} · ${x.room}`;
         b.onclick=()=>{SEL=x.id;render();showDetail(x);};
         col.appendChild(b);
       });
     });
     cl.filter(c=>c.r===r&&c.kind!=="s").forEach(c=>{const o=document.createElement("div");o.className="ov "+c.kind;
-      const zs=[c.a.zone,c.b.zone];
-      const l=zs.every(z=>z==="inner")?"0":zs.every(z=>z==="outer")?"50%":"0",wd=zs.every(z=>z!=="whole")&&zs[0]===zs[1]?"50%":"100%";
-      Object.assign(o.style,{top:y(c.s),height:h(c.s,c.e),left:l,width:wd});col.appendChild(o);});
+      Object.assign(o.style,{top:y(c.s),height:h(c.s,c.e),left:"0",width:"100%"});col.appendChild(o);});
     g.appendChild(col);
   });
 
@@ -365,7 +362,7 @@ function render(){
   document.getElementById("check").innerHTML=CHECK.length?CHECK.map(x=>`<li>${x.day?"<b>"+x.day+"</b> ":""}${esc(x.full)} — ${esc(x.why)}</li>`).join(""):"<li>All rows read cleanly.</li>";
 }
 function showDetail(x){
-  const zone=x.zone!=="whole"?` · <span class="k">Area:</span> ${x.zone} Room ${SPLIT_ROOM}`:"";
+  const zone=x.both?` · <span class="k">Area:</span> whole of Room 5 (Big and Small)`:"";
   document.getElementById("detail").innerHTML=`<b>${esc(x.full)}</b> · <span class="k">${TYPE[x.type]}</span><br>`+
   `<span class="k">Hub time:</span> ${esc(x.time)}${x.noend?" (no end given, 2 h assumed)":""} · <span class="k">Room in Hub:</span> ${esc(x.room)}${x.pair?(ELEV==="out"?" (shown in its no-elevator room)":" (shown in its normal room)"):""}${zone}${x.shared?" · shared":""}${x.note?" · <b>"+esc(x.note)+"</b>":""}`;
 }
