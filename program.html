@@ -187,6 +187,7 @@ footer.site-footer { background: var(--charcoal); color: #DCD8CC; padding: 40px 
 </footer>
 
 <script src="image-links.js"></script>
+<script src="group-signup.js"></script>
 <script>
 (function () {
   const SHEET_ID = '1tvGtCqroniAThEteWph0f4Bg1f_aiV0JqQU3M4ZTcOk';
@@ -380,6 +381,9 @@ footer.site-footer { background: var(--charcoal); color: #DCD8CC; padding: 40px 
         </div>`;
 
       enableStaffShortcut(match.sheetRow);
+
+      // Group sign-up sheet button (only appears for programs listed in the AH Groups Sheet)
+      if (window.ahGroupSignup) window.ahGroupSignup.init(match, detailWrap);
 
       const videoEl = detailWrap.querySelector('.detail-video-native');
       if (videoEl) {
