@@ -36,6 +36,7 @@ window.AH_GROUPS_URL = window.AH_GROUPS_URL || 'https://script.google.com/macros
   .gs-small{font-size:.9rem;color:var(--charcoal-soft,#55524A)}
   .gs-link{background:none;border:0;padding:0;font:inherit;color:var(--teal-deep,#1E5F5B);text-decoration:underline;cursor:pointer}
   .gs-hp{position:absolute;left:-9999px}
+  .gs-done{display:inline-block;font-weight:700;font-size:1.02rem;color:var(--teal-deep,#1E5F5B);background:var(--teal-pale,#E4EFEC);border-radius:12px;padding:13px 18px;margin:6px 8px 6px 0}
   `;
   function addCss() {
     if (document.getElementById('gs-css')) return;
@@ -110,7 +111,12 @@ window.AH_GROUPS_URL = window.AH_GROUPS_URL || 'https://script.google.com/macros
       <div class="gs-area"></div>`;
     wrap.querySelector('[data-a=sheet]').onclick = () => openSheet(wrap, st);
     const a = wrap.querySelector('[data-a=actions]');
-    if (a) a.onclick = () => openActions(wrap, st);
+    if (a) a.onclick = () => {
+      // Second press closes the panel, so the button never seems to do nothing
+      const open = wrap.querySelector('.gs-area [data-a=leave]');
+      if (open) wrap.querySelector('.gs-area').innerHTML = '';
+      else openActions(wrap, st);
+    };
   }
 
   function header(st) {
@@ -156,6 +162,7 @@ window.AH_GROUPS_URL = window.AH_GROUPS_URL || 'https://script.google.com/macros
         </div>
         <div style="margin-top:14px">
           <button class="gs-btn gs-main" data-a="once">Just this one event</button>
+          ${(st.info.names || []).length ? '<button class="gs-btn gs-alt" data-a="off">Changed my mind</button>' : ''}
           <button class="gs-btn gs-alt" data-a="join">Save and become a free group member</button>
           <button class="gs-btn gs-plain" data-a="cancel">Cancel</button>
         </div>
@@ -178,6 +185,19 @@ window.AH_GROUPS_URL = window.AH_GROUPS_URL || 'https://script.google.com/macros
         if (r.ok && r.names) { st.info.names = r.names; openSheet(wrap, st); show(wrap.querySelector('.gs-area'), true, r.msg); return; }
         show(area, r.ok, r.msg);
       } catch (e) { show(area, false, 'Sorry, we could not reach the sign-up sheet. Please try again.'); }
+      busy(false);
+    };
+
+    const offBtn = $('[data-a=off]');
+    if (offBtn) offBtn.onclick = async () => {
+      const name = $('#gs-name').value.trim();
+      if (!name) { $('#gs-name').focus(); return show(area, false, 'Type your name or initials exactly as on the list, then press "Changed my mind" again.'); }
+      busy(true);
+      try {
+        const r = await post({ action: 'unsignup', day: st.match.day, program: st.match.program, name, website: hp() });
+        if (r.ok && r.names) { st.info.names = r.names; openSheet(wrap, st); show(wrap.querySelector('.gs-area'), true, r.msg); return; }
+        show(area, r.ok, r.msg);
+      } catch (e) { show(area, false, 'Sorry, please try again.'); }
       busy(false);
     };
 
@@ -221,7 +241,9 @@ window.AH_GROUPS_URL = window.AH_GROUPS_URL || 'https://script.google.com/macros
       <div class="gs-panel">
         ${header(st)}
         <p>Signed in as <b>${esc(m.name)}</b>.</p>
-        <button class="gs-btn gs-main" data-a="me" ${m.signedUp ? 'disabled' : ''}>${m.signedUp ? '✓ You\'re signed up' : 'Just sign up for ' + esc(st.info.group.eventLabel.split(',')[0])}</button>
+        ${m.signedUp
+          ? `<span class="gs-done">✓ Signed up</span><button class="gs-btn gs-alt" data-a="undo">Changed my mind</button>`
+          : `<button class="gs-btn gs-main" data-a="me">Just sign up for ${esc(st.info.group.eventLabel.split(',')[0])}</button>`}
         <button class="gs-btn gs-plain" data-a="leave">Delete my membership</button>
         <button class="gs-btn gs-plain" data-a="close">Close</button>
         <div class="gs-msg" hidden></div>
@@ -231,14 +253,26 @@ window.AH_GROUPS_URL = window.AH_GROUPS_URL || 'https://script.google.com/macros
     const $ = s => area.querySelector(s);
     $('[data-a=close]').onclick = () => { area.innerHTML = ''; };
 
-    $('[data-a=me]').onclick = async () => {
-      $('[data-a=me]').disabled = true;
+    const meBtn = $('[data-a=me]');
+    if (meBtn) meBtn.onclick = async () => {
+      meBtn.disabled = true;
       try {
         const r = await post({ action: 'memberSignup', memberKey: st.memberKey });
         if (r.ok) { st.info.names = r.names; m.signedUp = true; openActions(wrap, st); show(wrap.querySelector('.gs-area'), true, r.msg); return; }
         show(area, false, r.msg);
       } catch (e) { show(area, false, 'Sorry, please try again.'); }
-      $('[data-a=me]').disabled = false;
+      meBtn.disabled = false;
+    };
+
+    const undoBtn = $('[data-a=undo]');
+    if (undoBtn) undoBtn.onclick = async () => {
+      undoBtn.disabled = true;
+      try {
+        const r = await post({ action: 'memberUnsignup', memberKey: st.memberKey });
+        if (r.ok) { st.info.names = r.names; m.signedUp = false; openActions(wrap, st); show(wrap.querySelector('.gs-area'), true, r.msg); return; }
+        show(area, false, r.msg);
+      } catch (e) { show(area, false, 'Sorry, please try again.'); }
+      undoBtn.disabled = false;
     };
 
     $('[data-a=leave]').onclick = async () => {
