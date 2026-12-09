@@ -154,7 +154,7 @@ window.AH_GROUPS_URL = window.AH_GROUPS_URL || 'https://script.google.com/macros
         <input type="text" id="gs-name" maxlength="40" autocomplete="name" placeholder="e.g. Pat M.">
         <input type="text" class="gs-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="gs-join" hidden>
-          <label for="gs-email">Your email address (never revealed)</label>
+          <label for="gs-email">Your email address (private)</label>
           <input type="email" id="gs-email" autocomplete="email" placeholder="you@example.com">
           <label class="gs-consent"><input type="checkbox" id="gs-consent">
             <span>I agree that ${esc(st.info.group.name)} and Activity Haven may email me about this group, and that messages I send to the group will be shared with its members. I can leave anytime.</span></label>
