@@ -12,3 +12,100 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# ---------------------------------------------------------------------------
+# Redirects. A rule only applies when NO page exists at that address, so the
+# site's own pages (and every /programs/<name>/ page) are never affected.
+# Rules are checked top to bottom; the first match wins.
+# ---------------------------------------------------------------------------
+
+# The /programs/ folder itself has no page: show the Activities list.
+[[redirects]]
+  from = "/programs"
+  to = "/programs.html"
+  status = 301
+
+# --- Old activityhaven.org pages -> their new equivalents ---
+[[redirects]]
+  from = "/contact"
+  to = "/contact.html"
+  status = 301
+
+[[redirects]]
+  from = "/about"
+  to = "/about.html"
+  status = 301
+
+[[redirects]]
+  from = "/2025/11/06/meet-our-board-of-directors"
+  to = "/about.html"
+  status = 301
+
+[[redirects]]
+  from = "/2025/11/06/activity-haven-strategic-plan"
+  to = "/about.html"
+  status = 301
+
+[[redirects]]
+  from = "/2025/11/06/activity-haven-constitution-by-laws"
+  to = "/about.html"
+  status = 301
+
+[[redirects]]
+  from = "/membership"
+  to = "/membership.html"
+  status = 301
+
+[[redirects]]
+  from = "/newsletter"
+  to = "/newsletter.html"
+  status = 301
+
+[[redirects]]
+  from = "/get-involved"
+  to = "/volunteer.html"
+  status = 301
+
+[[redirects]]
+  from = "/donate-to-activity-haven"
+  to = "/donate.html"
+  status = 301
+
+[[redirects]]
+  from = "/2025/11/07/november-lunches"
+  to = "/lunches.html"
+  status = 301
+
+[[redirects]]
+  from = "/monthly-menu"
+  to = "/lunches.html"
+  status = 301
+
+[[redirects]]
+  from = "/drop-in-programs"
+  to = "/programs.html"
+  status = 301
+
+[[redirects]]
+  from = "/instructional-classes"
+  to = "/instructional-poster.html"
+  status = 301
+
+[[redirects]]
+  from = "/bus-trips"
+  to = "/programs.html?type=Special%20Event"
+  status = 301
+
+[[redirects]]
+  from = "/christmas-market"
+  to = "/programs.html?type=Special%20Event"
+  status = 301
+
+# /activity-haven-apparel/ and anything else not found: covered by the rule below.
+
+# --- Safety net: any other address that doesn't exist here -> home page ---
+# (Must stay LAST.)
+[[redirects]]
+  from = "/*"
+  to = "/"
+  status = 301
