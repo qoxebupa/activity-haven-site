@@ -249,13 +249,16 @@ footer.site-footer a { color: var(--gold); }
       <button class="day-btn type-btn" data-type="Instructional">Instructional</button>
       <button class="day-btn type-btn" data-type="Special Event">Special Events</button>
     </div>
-    <p class="result-count" id="resultCount"></p>
+    <p class="result-count" id="resultCount"><!--HUB:count--><!--/HUB:count--></p>
   </div>
 </div>
 
 <section class="programs-section" id="programsSection">
-  <p class="state-msg" id="stateMsg">Loading programs…</p>
+  <!-- The build step (scripts/build-hub.mjs) fills in the program list here at each deploy,
+       so search engines can read it. The live Sheet then replaces it in the browser. -->
+  <!--HUB:programs--><p class="state-msg" id="stateMsg">Loading programs…</p><!--/HUB:programs-->
 </section>
+<!--HUB:data--><!--/HUB:data-->
 
 <footer class="site-footer">
   Activity Haven Recreation Centre — 180 Barnardo Ave, Peterborough, ON &nbsp;|&nbsp; 705-876-1670
@@ -303,6 +306,12 @@ footer.site-footer a { color: var(--gold); }
     document.body.insertBefore(b, document.body.firstChild);
   }
 
+  function builtPrograms() {
+    const el = document.getElementById('hubPrograms');
+    if (!el) return null;
+    try { const list = JSON.parse(el.textContent); return list.length ? list : null; } catch (e) { return null; }
+  }
+
   async function loadPrograms() {
     try {
       const res = await fetch(GVIZ_URL);
@@ -329,8 +338,14 @@ footer.site-footer a { color: var(--gold); }
 
       render();
     } catch (err) {
-      allPrograms = SAMPLE_PROGRAMS;
-      showPreviewBanner();
+      // Sheet unreachable: use the copy saved at the last deploy, if there is one.
+      const saved = builtPrograms();
+      if (saved) {
+        allPrograms = saved;
+      } else {
+        allPrograms = SAMPLE_PROGRAMS;
+        showPreviewBanner();
+      }
       render();
     }
   }
