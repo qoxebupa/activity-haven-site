@@ -146,6 +146,38 @@ function hubPrograms(hub) {
   })).filter(p => p.day && p.program);
 }
 
+/* ---------- each program's own page address ---------- */
+
+function slugify(str) {
+  return String(str).normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+// "Thursday" + "Recreational Table Tennis" -> /programs/thursday-recreational-table-tennis/
+// Gives every row (in Sheet order) its own address; a repeat gets -2, -3...
+function assignPages(all) {
+  const used = new Set();
+  const pages = {};
+  all.forEach(p => {
+    const daySlug = slugify(p.day);
+    const progSlug = slugify(p.program) || 'program';
+    let base = progSlug.startsWith(daySlug.split('-')[0] + '-') ? progSlug : `${daySlug}-${progSlug}`;
+    base = base.slice(0, 90).replace(/-+$/, '') || 'program';
+    let slug = base, n = 2;
+    while (used.has(slug)) slug = `${base}-${n++}`;
+    used.add(slug);
+    p.slug = slug;
+    p.page = `/programs/${slug}/`;
+    // Looked up by "day|program" (old links) and by "day|program|time" (to tell
+    // apart two rows with the same name on the same day).
+    const key = p.day + '|' + p.program;
+    if (!pages[key]) pages[key] = p.page;
+    if (!pages[key + '|' + p.time]) pages[key + '|' + p.time] = p.page;
+  });
+  return pages;
+}
+
 /* =================== page writing =================== */
 
 function readPage(file) {
@@ -185,7 +217,7 @@ function eventDateValue(dayStr, now) {
   return d.getTime();
 }
 
-function buildProgramsPage(all) {
+function buildProgramsPage(all, pages) {
   const file = 'programs.html';
   let html = readPage(file);
   if (html == null) return;
@@ -206,7 +238,7 @@ function buildProgramsPage(all) {
     if (!dayPrograms.length) return;
     out += `<div class="day-group day-${day.replace(/[^a-zA-Z0-9]+/g, '-')}"><h2>${escapeHtml(day)}</h2><div class="card-grid">`;
     dayPrograms.forEach(p => {
-      const link = `program.html?day=${encodeURIComponent(p.day)}&amp;program=${encodeURIComponent(p.program)}`;
+      const link = p.page || `program.html?day=${encodeURIComponent(p.day)}&amp;program=${encodeURIComponent(p.program)}`;
       out += `
           <a class="card" data-type="${escapeHtml(p.type)}" href="${link}">
             <div class="card-body">
@@ -231,7 +263,9 @@ function buildProgramsPage(all) {
 
   html = fillMarker(html, 'programs', out || '<p class="state-msg">No programs are listed right now.</p>', file);
   html = fillMarker(html, 'count', `${list.length} program${list.length === 1 ? '' : 's'} found`, file);
-  html = fillMarker(html, 'data', `<script type="application/json" id="hubPrograms">${scriptJson(data)}</script>`, file);
+  html = fillMarker(html, 'data',
+    `<script type="application/json" id="hubPrograms">${scriptJson(data)}</script>` +
+    `<script type="application/json" id="hubProgramPages">${scriptJson(pages)}</script>`, file);
   writePage(file, html);
   log(`  ${file}: ${list.length} programs written`);
 }
@@ -358,6 +392,136 @@ function buildInstructionalPoster(all) {
   log(`  ${file}: ${programs.length} classes written`);
 }
 
+/* ---------- program.html -> one page per program ---------- */
+
+function cleanCost(p) {
+  const isInstructional = (p.type || '').trim().toLowerCase() === 'instructional';
+  const m = isInstructional && p.description ? p.description.match(/(session fee[^.]*\.)/i) : null;
+  const cost = m ? m[1].trim() : '';
+  const desc = cost ? p.description.replace(cost, '').replace(/\s{2,}/g, ' ').trim() : p.description;
+  return { cost, desc };
+}
+
+function youTubeId(raw) {
+  const pats = [/youtu\.be\/([a-zA-Z0-9_-]{11})/, /youtube\.com\/watch\?[^#]*\bv=([a-zA-Z0-9_-]{11})/,
+    /youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/, /youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/];
+  for (const re of pats) { const m = raw.match(re); if (m) return m[1]; }
+  return '';
+}
+
+function detailCardHtml(p, ahImageLink) {
+  let media = '';
+  if (p.video && /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(p.video)) {
+    media = `<div class="detail-video-wrap">
+             <video class="detail-video-native" autoplay muted loop playsinline preload="auto">
+               <source src="${escapeHtml(p.video)}" type="video/mp4">
+             </video>
+           </div>`;
+  } else if (p.video && youTubeId(p.video)) {
+    const id = youTubeId(p.video);
+    const src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3`;
+    media = `<div class="detail-video-wrap">
+             <iframe class="detail-video" src="${escapeHtml(src)}" title="${escapeHtml(p.program)} video"
+                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                     allowfullscreen loading="lazy"></iframe>
+           </div>`;
+  } else if (p.video) {
+    const m = p.video.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+    const src = m ? `https://drive.google.com/file/d/${m[1]}/preview` : p.video;
+    media = `<div class="detail-video-wrap">
+             <iframe class="detail-video" src="${escapeHtml(src)}" title="${escapeHtml(p.program)} video" allow="autoplay" allowfullscreen loading="lazy"></iframe>
+           </div>`;
+  } else if (p.image) {
+    let raw = ahImageLink(p.image);
+    const m = raw.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (m) raw = `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1000`;
+    const src = escapeHtml(raw);
+    media = `<div class="detail-image-wrap" style="--poster:url(&quot;${src}&quot;)">
+             <div class="detail-image-skeleton"></div>
+             <a class="detail-image-link" href="${src}" target="_blank" rel="noopener" title="Open full size">
+               <img class="detail-image is-loaded" src="${src}" alt="${escapeHtml(p.program)}"
+                    onload="this.classList.add('is-loaded'); this.closest('.detail-image-wrap').querySelector('.detail-image-skeleton').style.display='none';"
+                    onerror="this.closest('.detail-image-wrap').style.display='none';">
+             </a>
+           </div>`;
+  }
+  const { cost, desc } = cleanCost(p);
+  const known = { paused: 'Paused', rescheduled: 'Rescheduled', cancelled: 'Cancelled', ended: 'Ended' };
+  const sKey = (p.status || '').trim().toLowerCase();
+  const statusBadge = known[sKey] ? `<span class="status-badge" data-status="${sKey}">${known[sKey]}</span>` : '';
+  const notice = p.notice
+    ? `<div class="notice-box"><span class="notice-icon">📌</span><div><strong>Notice</strong>${escapeHtml(p.notice)}</div></div>` : '';
+  return `
+        <div class="detail-card" data-type="${escapeHtml(p.type)}">
+          ${media}
+          <span class="type-badge">${escapeHtml(p.type)}</span>${statusBadge}
+          <h1>${escapeHtml(p.program)}</h1>
+          <div class="detail-meta">
+            <div><span class="label">Day</span>${escapeHtml(p.day)}</div>
+            <div><span class="label">Time</span>${escapeHtml(p.time)}</div>
+            <div><span class="label">Room</span>${escapeHtml(p.room)}</div>
+            ${p.leaders ? `<div><span class="label">Led by</span>${escapeHtml(p.leaders)}</div>` : ''}
+            ${cost ? `<div><span class="label">Cost</span>${escapeHtml(cost)}</div>` : ''}
+          </div>
+          ${notice}
+          <p class="detail-desc">${escapeHtml(desc)}</p>
+        </div>`;
+}
+
+function metaDescription(p) {
+  const { desc } = cleanCost(p);
+  const when = [p.day, p.time].filter(Boolean).join(', ');
+  let text = `${p.program} at Activity Haven Recreation Centre, Peterborough` + (when ? ` — ${when}.` : '.');
+  if (desc) text += ' ' + desc;
+  text = text.replace(/\s+/g, ' ').trim();
+  if (text.length > 160) text = text.slice(0, 157).replace(/\s+\S*$/, '') + '…';
+  return text;
+}
+
+function buildProgramPages(all, pages) {
+  const file = 'program.html';
+  const template = readPage(file);
+  if (template == null) return;
+  const ahImageLink = loadImageLinkHelper();
+
+  // Start from an empty /programs/ folder, so removed programs don't linger.
+  const outDir = path.join(ROOT, 'programs');
+  fs.rmSync(outDir, { recursive: true, force: true });
+
+  let count = 0;
+  all.forEach(p => {
+    const title = `${p.program} — ${p.day} | Activity Haven Recreation Centre`;
+    const desc = metaDescription(p);
+    const pageUrl = LIVE_SITE + p.page;
+    let html = template;
+    // Pages live one folder down, so make the page's own links (scripts, videos,
+    // "Back to all programs") work from the site's top level.
+    html = fillMarker(html, 'base', '<base href="/">', file);
+    html = html.replace(/<title id="pageTitle">[^<]*<\/title>/, `<title id="pageTitle">${escapeHtml(title)}</title>`);
+    html = html.replace(/<meta name="description" id="pageDesc" content="[^"]*">/,
+      `<meta name="description" id="pageDesc" content="${escapeHtml(desc)}">`);
+    html = fillMarker(html, 'meta',
+      `<link rel="canonical" href="${escapeHtml(pageUrl)}">` +
+      `<meta property="og:type" content="website"><meta property="og:title" content="${escapeHtml(p.program + ' — ' + p.day)}">` +
+      `<meta property="og:description" content="${escapeHtml(desc)}"><meta property="og:url" content="${escapeHtml(pageUrl)}">`, file);
+    html = fillMarker(html, 'detail', detailCardHtml(p, ahImageLink), file);
+    const match = { ...p };
+    delete match.slug; delete match.page;
+    html = fillMarker(html, 'program',
+      `<script>window.AH_BUILT_PROGRAM = ${scriptJson({ day: p.day, program: p.program, match })};</script>`, file);
+    const dir = path.join(outDir, p.slug);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'index.html'), html);
+    count++;
+  });
+  log(`  /programs/: ${count} program pages written`);
+
+  // program.html itself: old links (program.html?day=…&program=…) forward to the new pages.
+  const html = fillMarker(template, 'pages', `<script>window.AH_PROGRAM_PAGES = ${scriptJson(pages)};</script>`, file);
+  writePage(file, html);
+  log(`  ${file}: old-style links now forward to the program pages`);
+}
+
 /* ---------- index.html: "What's Not To Miss" ---------- */
 
 // Load the site's own image-links.js so pictures resolve exactly as they do in the browser.
@@ -477,8 +641,17 @@ async function main() {
   if (hub) {
     log(`Writing program pages (from ${source})…`);
     const all = hubPrograms(hub);
+    let pages = {};
+    try {
+      pages = assignPages(all);
+      buildProgramPages(all, pages);
+    } catch (err) {
+      log('  Problem making the program pages — old-style links kept:', err.message);
+      all.forEach(p => { delete p.page; });
+      pages = {};
+    }
     for (const step of [buildProgramsPage, buildDropInPoster, buildInstructionalPoster]) {
-      try { step(all); } catch (err) { log('  Problem in', step.name, '— that page left as is:', err.message); }
+      try { step(all, pages); } catch (err) { log('  Problem in', step.name, '— that page left as is:', err.message); }
     }
   } else {
     log('No program data at all — program pages left exactly as they were (they still load live in the browser).');
