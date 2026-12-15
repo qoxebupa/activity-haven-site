@@ -122,8 +122,10 @@ footer.site-footer a { color: var(--gold); }
 </div>
 
 <div class="poster-wrap">
-  <p class="state-msg" id="stateMsg">Loading the live schedule…</p>
-  <div id="posterBody"></div>
+  <!-- The build step (scripts/build-hub.mjs) fills in the schedule here at each deploy,
+       so search engines can read it. The live Sheet then replaces it in the browser. -->
+  <!--HUB:state--><p class="state-msg" id="stateMsg">Loading the live schedule…</p><!--/HUB:state-->
+  <div id="posterBody"><!--HUB:poster--><!--/HUB:poster--></div>
 </div>
 
 <footer class="site-footer">
@@ -255,12 +257,19 @@ footer.site-footer a { color: var(--gold); }
         .filter(p => !p.status)
         .filter(p => p.type === TARGET_TYPE);
     } catch (err) {
+      // Sheet unreachable: keep the copy saved at the last deploy, if there is one.
+      if (posterBody.querySelector('.poster-block')) {
+        stateMsg.style.display = 'none';
+        return;
+      }
       programs = SAMPLE_PROGRAMS;
       showPreviewBanner();
     }
 
     try {
       if (programs.length === 0) {
+        posterBody.innerHTML = '';
+        stateMsg.style.display = '';
         stateMsg.textContent = 'No instructional classes found in the Program Hub right now.';
         return;
       }
