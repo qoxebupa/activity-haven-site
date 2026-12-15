@@ -1,0 +1,14 @@
+# Netlify settings for the Activity Haven site.
+# At every deploy, the build step reads the Program Hub Sheet and writes the
+# program information into the pages as plain HTML (for search engines and
+# AI tools). It never fails the deploy: if the Sheet can't be reached it
+# uses the last good copy, or leaves the pages as they are.
+#
+# Search-engine hiding is NOT set here: it stays in robots.txt and _headers.
+
+[build]
+  publish = "."
+  command = "node scripts/build-hub.mjs"
+
+[build.environment]
+  NODE_VERSION = "22"
