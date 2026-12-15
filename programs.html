@@ -482,6 +482,21 @@ footer.site-footer a { color: var(--gold); }
     debounceTimer = setTimeout(render, 150);
   });
 
+  // A link can open this page already filtered, e.g. programs.html?type=Special%20Event
+  // (used by old activityhaven.org addresses such as /bus-trips/).
+  (function presetFilters() {
+    const q = new URLSearchParams(window.location.search);
+    [[typeFilters, '.type-btn', 'type', q.get('type')], [dayFilters, '.day-btn', 'day', q.get('day')]]
+      .forEach(([box, sel, key, want]) => {
+        if (!want) return;
+        const btn = Array.from(box.querySelectorAll(sel)).find(b => b.dataset[key] === want);
+        if (!btn) return;
+        box.querySelectorAll(sel).forEach(b => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        if (key === 'type') activeType = want; else activeDay = want;
+      });
+  })();
+
   loadPrograms();
 })();
 </script>
