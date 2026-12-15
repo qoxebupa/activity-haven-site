@@ -27,7 +27,7 @@ const SPOTLIGHT_URL = GVIZ + '&headers=1&sheet=Spotlight';   // same call the ho
 const SNAPSHOT_FILE = '_hub/snapshot.json';
 const LIVE_SITE = (process.env.URL || 'https://dazzling-stardust-a4aed1.netlify.app').replace(/\/+$/, '');
 const TZ = 'America/Toronto';
-const LOGO_URL = 'https://i0.wp.com/activityhaven.org/wp-content/uploads/2025/11/ActivityHaven_50AnniLogo_IconFullColour.jpg?fit=993%2C1088&ssl=1';
+const LOGO_URL = '/assets/activity-haven-icon.png';
 const WEEKDAY_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 const log = (...a) => console.log('[hub-build]', ...a);
